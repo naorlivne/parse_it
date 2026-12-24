@@ -1,25 +1,18 @@
 certifi==2026.11.20
-chardet==5.2.0; python_version < "3.10"
-chardet==7.8.0; python_version >= "3.10"
+chardet==7.8.0
 charset-normalizer==3.5.3
 configobj==5.0.9
-coverage==7.10.7; python_version < "3.10"
-coverage==7.16.2; python_version == "3.10"
+coverage==7.16.2; python_version < "3.11"
 coverage==7.18.0; python_version >= "3.11"
 dpath==2.2.0
-idna==3.20; python_version < "3.10"
-idna==3.22; python_version >= "3.10"
+idna==3.22
 ply==3.11
 pyhcl==0.4.5
-python-dotenv==1.2.1; python_version < "3.10"
-python-dotenv==1.2.4; python_version >= "3.10"
-PyYAML==6.0.3; python_version < "3.10"
-PyYAML==6.0.5; python_version >= "3.10"
-requests==2.32.5; python_version < "3.10"
-requests==2.34.2; python_version >= "3.10"
+python-dotenv==1.2.4
+PyYAML==6.0.5
+requests==2.34.2
 six==1.17.0
 toml==0.10.2
-urllib3==2.6.3; python_version < "3.10"
-urllib3==2.8.1; python_version >= "3.10"
+urllib3==2.8.1
 xmltodict==1.0.6; python_version < "3.11"
 xmltodict==1.1.1; python_version >= "3.11"
