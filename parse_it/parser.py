@@ -304,9 +304,8 @@ class ParseIt:
 
         # now we fill the config_value_dict with the data of all valid sources in reverse order (from least desired to
         # the most desired source), overwriting each data that is found multiple times with the more desired state
-        data_sources = self.config_type_priority
-        data_sources.reverse()
-        for config_type in data_sources:
+        # note that reversed() is used so the original priority list isn't modified
+        for config_type in reversed(self.config_type_priority):
             if config_type == "cli_args":
                 config_value_dict.update(read_all_cli_args_to_dict())
             elif config_type == "envvars" or config_type == "env_vars":

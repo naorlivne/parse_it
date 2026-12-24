@@ -35,9 +35,8 @@ setup(
                 "which takes the headache out of setting app configurations.",
     long_description=long_description,
     long_description_content_type='text/markdown',
-    packages=find_packages(exclude=['contrib', 'docs', 'tests']),
+    packages=find_packages(exclude=['contrib', 'docs', 'test', 'test.*']),
     extras_require=extra_requirements,
-    scripts=['setup.py'],
     license="LGPLv3",
     keywords="parse_it parsing parse parser yaml json xml toml ini cfg hcl envvar environment_variable config "
              "cli_args command_line_arguments tml yml configuration configuration_file",

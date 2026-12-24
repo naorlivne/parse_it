@@ -1,6 +1,7 @@
 import os
 import dpath.util
 import dpath.options
+from contextlib import suppress
 from typing import Optional, Union
 
 
@@ -20,7 +21,9 @@ def read_envvar(envvar: str, force_uppercase: bool = True) -> Optional[str]:
 
     if isinstance(envvar_value, str) is True:
         # this weird encode and decode is to avoid some cases where envvar get special characters escaped
-        envvar_value = envvar_value.encode('latin1').decode('unicode_escape')
+        # values that can't be converted that way (non latin1 text, C:\Users\new, etc) are returned as they are
+        with suppress(UnicodeError):
+            envvar_value = envvar_value.encode('latin1').decode('unicode_escape')
     return envvar_value
 
 
