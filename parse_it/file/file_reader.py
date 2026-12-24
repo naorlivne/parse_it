@@ -100,5 +100,8 @@ def file_types_in_folder(folder_path: str, file_types_endings: list, recurse: bo
                 for file in os.listdir(folder_path):
                     if os.path.isfile(os.path.join(folder_path, file)) and file.endswith(file_type_ending):
                         config_files_dict[file_type_ending].append(file)
-            config_files_dict[file_type_ending].sort()
+            # files in subfolders of an absolute folder_path are listed by their absolute path, sorting by the path
+            # relative to folder_path keeps the order the same no matter how folder_path was given
+            config_files_dict[file_type_ending].sort(
+                key=lambda file_path: os.path.relpath(os.path.join(folder_path, file_path), folder_path))
     return config_files_dict

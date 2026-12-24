@@ -1,4 +1,4 @@
-from unittest import TestCase, mock
+from unittest import TestCase, mock, skipIf, skipUnless
 from parse_it import ParseIt
 from parse_it.command_line_args.command_line_args import *
 from parse_it.envvars.envvars import *
@@ -11,7 +11,11 @@ from parse_it.file.ini import *
 from parse_it.file.xml import *
 from parse_it.file.file_reader import *
 from parse_it.type_estimate.type_estimate import *
+import datetime
+import importlib.metadata
+import importlib.util
 import os
+import runpy
 import tempfile
 
 
@@ -1492,3 +1496,93 @@ class BaseTests(TestCase):
     def test_type_estimate_nested_strings(self):
         reply = estimate_type({"bool": "true", "none": "null", "string": "text", "dict": {"int": "7"}})
         self.assertDictEqual(reply, {"bool": True, "none": None, "string": "text", "dict": {"int": 7}})
+
+    def test_parser_read_all_configuration_variables_does_not_change_priority(self):
+        config_type_priority = ["json", "yaml"]
+        parser = ParseIt(config_location=test_files_location, config_type_priority=config_type_priority)
+        self.assertEqual(parser.read_all_configuration_variables()["file_type"], "json")
+        self.assertEqual(parser.read_all_configuration_variables()["file_type"], "json")
+        self.assertEqual(parser.read_configuration_variable("file_type"), "json")
+        self.assertListEqual(parser.config_type_priority, ["json", "yaml"])
+        self.assertListEqual(config_type_priority, ["json", "yaml"])
+
+    def test_command_line_args_last_flag_without_value(self):
+        with mock.patch("sys.argv", ["parse_it_mock_script.py", "--test_key", "test_value", "--test_flag"]):
+            self.assertEqual(read_command_line_arg("test_flag"), "true")
+            self.assertEqual(read_command_line_arg("test_key"), "test_value")
+            self.assertDictEqual(read_all_cli_args_to_dict(), {"test_key": "test_value", "test_flag": "true"})
+
+    def test_parser_last_cli_flag_without_value(self):
+        with mock.patch("sys.argv", ["parse_it_mock_script.py", "--test_flag"]):
+            parser = ParseIt(config_location=test_files_location)
+            self.assertIs(parser.read_configuration_variable("test_flag", default_value=False), True)
+            self.assertIs(parser.read_all_configuration_variables()["test_flag"], True)
+
+    def test_envvars_value_that_can_not_be_unescaped_is_returned_raw(self):
+        for value in ["\u05e9\u05dc\u05d5\u05dd", "10\u20ac", "C:\\Users\\new", "trailing\\"]:
+            with self.subTest(value=value), mock.patch.dict(os.environ, {"TEST_RAW_ENVVAR": value}):
+                self.assertEqual(read_envvar("TEST_RAW_ENVVAR"), value)
+                parser = ParseIt(config_location=test_files_location)
+                self.assertEqual(parser.read_configuration_variable("test_raw_envvar"), value)
+
+    def test_envvars_escaped_value_is_still_unescaped(self):
+        with mock.patch.dict(os.environ, {"TEST_ESCAPED_ENVVAR": "first\\nsecond"}):
+            self.assertEqual(read_envvar("TEST_ESCAPED_ENVVAR"), "first\nsecond")
+
+    def test_type_estimate_recurses_into_lists(self):
+        self.assertDictEqual(estimate_type({"list": ["1"]}), {"list": [1]})
+        self.assertListEqual(estimate_type(["1", ["true"], {"key": ["2.5", "text"]}, 3]),
+                             [1, [True], {"key": [2.5, "text"]}, 3])
+        self.assertListEqual(estimate_type("[['1']]"), [[1]])
+        self.assertListEqual(estimate_type(["", "null"], none_values={"null"}), ["", None])
+
+    def test_type_estimate_list_keeps_values_that_can_not_be_estimated(self):
+        date = datetime.date(2026, 1, 2)
+        self.assertListEqual(estimate_type([{"date": date, "int": "1"}]), [{"date": date, "int": 1}])
+        self.assertListEqual(estimate_type(["{{0}}", "{[1]}"]), ["{{0}}", "{[1]}"])
+
+    def test_parser_recurse_same_priority_for_relative_and_absolute_folder(self):
+        for folder in [os.path.relpath(test_files_location), os.path.abspath(test_files_location)]:
+            with self.subTest(folder=folder):
+                parser = ParseIt(config_location=folder, config_type_priority=["json"], recurse=True)
+                self.assertListEqual([os.path.basename(file) for file in parser.config_files_dict["json"]], [
+                    "test.json",
+                    "test_none_values.json",
+                    "test_subfolder_2.json",
+                    "test_subfolder_3.json",
+                    "test_subfolder_4.json",
+                    "test_subfolder_1.json"
+                ])
+                self.assertEqual(parser.read_configuration_variable("test_int"), 123)
+                self.assertEqual(parser.read_all_configuration_variables()["test_int"], 123)
+
+    def test_parser_first_file_of_same_type_wins(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for file_name, content in {"a.json": '{"key": "a"}', "b.json": '{"key": "b", "only_b": "b"}'}.items():
+                with open(os.path.join(folder, file_name), "w") as f:
+                    f.write(content)
+            parser = ParseIt(config_location=folder, config_type_priority=["json"])
+            self.assertEqual(parser.read_configuration_variable("key"), "a")
+            self.assertDictEqual(parser.read_all_configuration_variables(), {"key": "a", "only_b": "b"})
+
+    @skipUnless(os.path.isfile("setup.py") and importlib.util.find_spec("setuptools"),
+                "needs setuptools and the source folder")
+    def test_setup_only_includes_parse_it(self):
+        with mock.patch("setuptools.setup") as mock_setup:
+            runpy.run_path("setup.py")
+        setup_arguments = mock_setup.call_args[1]
+        self.assertCountEqual(setup_arguments["packages"], [
+            "parse_it",
+            "parse_it.command_line_args",
+            "parse_it.envvars",
+            "parse_it.file",
+            "parse_it.type_estimate"
+        ])
+        self.assertNotIn("scripts", setup_arguments)
+
+    @skipIf(os.path.isfile("setup.py"), "needs parse_it to be installed from the wheel and not the source folder")
+    def test_installed_wheel_only_includes_parse_it(self):
+        installed_files = importlib.metadata.files("parse_it")
+        unexpected_files = [str(file) for file in installed_files
+                            if file.parts[0] != "parse_it" and not file.parts[0].endswith(".dist-info")]
+        self.assertListEqual(unexpected_files, [])

@@ -19,9 +19,17 @@ def estimate_type(node: Any, none_values=None) -> Any:
     if none_values is None:
         none_values = {"", "null", "none"}
 
-    # this is to support XML type estimation as it returns a dict of all strings
+    # dicts & lists are kept as they are with only the values inside of them being estimated
     if isinstance(node, dict):
-        node = str(node)
+        return {
+            key: estimate_type(value, none_values=none_values)
+            for key, value in node.items()
+        }
+    if isinstance(node, list):
+        return [
+            estimate_type(item, none_values=none_values)
+            for item in node
+        ]
 
     if isinstance(node, str):
         if node.lower() in {"true", "false"}:
@@ -29,17 +37,10 @@ def estimate_type(node: Any, none_values=None) -> Any:
         elif node.lower() in none_values:
             node = "None"
 
-        with suppress(ValueError, SyntaxError):
+        # TypeError is raised for strings that look like a set/dict of unhashable values, for example "{{0}}"
+        with suppress(ValueError, SyntaxError, TypeError):
             node = ast.literal_eval(node)
-            if isinstance(node, list):
-                node = [
-                    estimate_type(item, none_values=none_values)
-                    for item in node
-                ]
-            if isinstance(node, dict):
-                node = {
-                    key: estimate_type(value, none_values=none_values)
-                    for key, value in node.items()
-                }
+            if isinstance(node, (dict, list)):
+                node = estimate_type(node, none_values=none_values)
 
     return node
