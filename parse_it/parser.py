@@ -314,10 +314,10 @@ class ParseIt:
                                                                          force_uppercase=self.force_envvars_uppercase))
                 else:
                     config_value_dict.update(read_all_envvars_to_dict(force_uppercase=self.force_envvars_uppercase))
-            # will loop over all files of each type until all files of all types are searched, first time the key is
-            # found will break outside of both loops
+            # will loop over all files of each type, also in reverse order so that the first file which has the key is
+            # the one used, same as in read_configuration_variable
             elif config_type in self.valid_file_type_extension:
-                for config_file in self.config_files_dict[config_type]:
+                for config_file in reversed(self.config_files_dict[config_type]):
                     if self.config_file_type == "file":
                         file_dict = self._parse_file_per_type(config_type, config_file)
                     else:

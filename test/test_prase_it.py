@@ -1554,6 +1554,16 @@ class BaseTests(TestCase):
                     "test_subfolder_1.json"
                 ])
                 self.assertEqual(parser.read_configuration_variable("test_int"), 123)
+                self.assertEqual(parser.read_all_configuration_variables()["test_int"], 123)
+
+    def test_parser_first_file_of_same_type_wins(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for file_name, content in {"a.json": '{"key": "a"}', "b.json": '{"key": "b", "only_b": "b"}'}.items():
+                with open(os.path.join(folder, file_name), "w") as f:
+                    f.write(content)
+            parser = ParseIt(config_location=folder, config_type_priority=["json"])
+            self.assertEqual(parser.read_configuration_variable("key"), "a")
+            self.assertDictEqual(parser.read_all_configuration_variables(), {"key": "a", "only_b": "b"})
 
     @skipUnless(os.path.isfile("setup.py") and importlib.util.find_spec("setuptools"),
                 "needs setuptools and the source folder")
