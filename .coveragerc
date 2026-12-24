@@ -1,0 +1,7 @@
+[run]
+branch = True
+source = parse_it
+
+[report]
+show_missing = True
+fail_under = 100

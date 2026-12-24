@@ -162,7 +162,7 @@ class ParseIt:
                                                           recurse=recurse)
         # if the config is a file populate the config_files_dict with that single file and have the rest file types
         # be blank
-        elif self.config_file_type == "file":
+        elif self.config_file_type == "file":  # pragma: no branch
             self.config_files_dict = {}
             for file_type_ending in valid_config_types:
                 self.config_files_dict[file_type_ending] = []
