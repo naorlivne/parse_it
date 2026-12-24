@@ -29,3 +29,27 @@ jobs:
       - name: Test
         run: |
           coverage run -m unittest
+      - name: Enforce full coverage
+        run: |
+          coverage report
+
+  package_job:
+
+    runs-on: ubuntu-latest
+    container: python:3.15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build package
+        run: |
+          python -m pip install --upgrade pip
+          pip install build
+          python -m build
+      - name: Test the built wheel
+        run: |
+          # only the wheel & the dependencies it declares are installed, and the source is not in the working directory
+          python -m venv /tmp/wheel_venv
+          /tmp/wheel_venv/bin/pip install dist/*.whl
+          mkdir /tmp/wheel_test
+          cp -r test /tmp/wheel_test/
+          cd /tmp/wheel_test
+          /tmp/wheel_venv/bin/python -m unittest

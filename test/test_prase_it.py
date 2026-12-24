@@ -12,6 +12,7 @@ from parse_it.file.xml import *
 from parse_it.file.file_reader import *
 from parse_it.type_estimate.type_estimate import *
 import os
+import tempfile
 
 
 VALID_FILE_TYPE_EXTENSIONS = [
@@ -101,11 +102,11 @@ class BaseTests(TestCase):
         self.assertEqual(reply, test_files_location)
 
     def test_file_reader_file_types_in_folder_folder_does_not_exist_raise_warn(self):
-        with self.assertWarns(Warning):
+        with self.assertWarnsRegex(UserWarning, "totally_bogus_folder_location does not exist"):
             file_types_in_folder("totally_bogus_folder_location", VALID_FILE_TYPE_EXTENSIONS)
 
     def test_read_envvar_folder_does_not_exist_raise_warn(self):
-        with self.assertWarns(Warning):
+        with self.assertWarnsRegex(UserWarning, "totally_bogus_folder_location does not exist"):
             os.environ["TEST_CONFIG_FOLDER_NON_EXISTING_ENVVAR"] = "TEST_CONFIG_FOLDER_NON_EXISTING_ENVVAR"
             parser = ParseIt(config_location="totally_bogus_folder_location", config_type_priority=[
                 "yaml",
@@ -123,7 +124,7 @@ class BaseTests(TestCase):
         del os.environ["FILE_TYPE"]
 
     def test_read_cli_args_folder_does_not_exist_raise_warn(self):
-        with self.assertWarns(Warning):
+        with self.assertWarnsRegex(UserWarning, "totally_bogus_folder_location does not exist"):
             ParseIt(config_location="totally_bogus_folder_location", config_type_priority=[
                 "yaml",
                 "json",
@@ -499,7 +500,7 @@ class BaseTests(TestCase):
         self.assertEqual(test_envvar_divider, parser.envvar_divider)
 
     def test_parser_custom_suffix_mapping_set_config_type_priority_not_set_raise_warning(self):
-        with self.assertWarns(Warning):
+        with self.assertWarnsRegex(UserWarning, "custom file suffixes will not be used"):
             ParseIt(config_location=test_files_location, custom_suffix_mapping={"yaml": ["custom"]})
 
     def test_parser_custom_suffix_mapping_set(self):
@@ -607,9 +608,9 @@ class BaseTests(TestCase):
             parser.read_configuration_variable("file_type123", required=True)
 
     def test_parser_config_type_priority_wrong_type_given(self):
+        parser = ParseIt(config_type_priority=['non_existing_type', 'json'])
         with self.assertRaises(ValueError):
-            parser = ParseIt(config_type_priority=['non_existing_type', 'json'])
-            parser.read_configuration_variable("file_type123", required=True)
+            parser.read_configuration_variable("file_type123")
 
     def test_parser_read_configuration_variable_required_true_value_given_file(self):
         parser = ParseIt(config_location=test_files_location)
@@ -1335,7 +1336,7 @@ class BaseTests(TestCase):
     def test_parser_read_all_configuration_variables_config_type_in_data_sources_error(self):
         parser = ParseIt(config_type_priority=['non_existing_type', 'json'])
         with self.assertRaises(ValueError):
-            parser.read_all_configuration_variables(required=["non_existing_key"])
+            parser.read_all_configuration_variables()
 
     def test_parser_read_all_configuration_variables_read_envvars(self):
         test_envvars = {"TEST_ENV_TYPE_ESTIMATE": "123"}
@@ -1439,3 +1440,55 @@ class BaseTests(TestCase):
         self.assertEqual(reply["none_upper"], None)
         self.assertEqual(reply["none_mixed"], None)
         self.assertEqual(reply["null"], None)
+
+    def test_file_reader_file_types_in_folder_absolute_path_recurse(self):
+        folder = os.path.abspath(test_files_location)
+        reply = file_types_in_folder(folder, ["json"], recurse=True)
+        self.assertCountEqual(reply["json"], [
+            os.path.join(folder, "test_subfolder_1/test_sub_subfolder_2/test_subfolder_2.json"),
+            os.path.join(folder, "test_subfolder_1/test_sub_subfolder_3/test_subfolder_3.json"),
+            os.path.join(folder, "test_subfolder_1/test_sub_subfolder_3/test_subfolder_4.json"),
+            os.path.join(folder, "test_subfolder_1/test_subfolder_1.json"),
+            "test.json",
+            "test_none_values.json"
+        ])
+
+    def test_parser_read_configuration_subfolder_absolute_path(self):
+        parser = ParseIt(config_location=os.path.abspath(test_files_location), recurse=True)
+        self.assertIs(parser.read_configuration_variable("test_json_subfolder_2nd_file"), True)
+        self.assertEqual(parser.read_configuration_variable("file_type"), "env")
+
+    def test_file_reader_file_types_in_folder_no_recurse_ignores_folders(self):
+        with tempfile.TemporaryDirectory() as folder:
+            os.mkdir(os.path.join(folder, "folder.json"))
+            with open(os.path.join(folder, "file.json"), "w") as f:
+                f.write("{}")
+            self.assertDictEqual(file_types_in_folder(folder, ["json"], recurse=False), {"json": ["file.json"]})
+
+    def test_parser_read_all_configuration_variables_default_value_does_not_override(self):
+        parser = ParseIt(config_location=test_files_location, config_type_priority=["json"])
+        reply = parser.read_all_configuration_variables(default_value={"file_type": "default", "missing": "default"})
+        self.assertEqual(reply["file_type"], "json")
+        self.assertEqual(reply["missing"], "default")
+
+    def test_parser_read_configuration_variable_falsy_value_is_not_replaced_by_default(self):
+        parser = ParseIt(config_location=test_files_location, config_type_priority=["json"])
+        self.assertIs(parser.read_configuration_variable("test_bool_false", default_value=True), False)
+        self.assertIsNone(parser.read_configuration_variable("null", default_value="default", required=True))
+
+    def test_parser_read_configuration_variable_default_value_wins_over_global_default(self):
+        parser = ParseIt(config_location=test_files_location, config_type_priority=["json"],
+                         global_default_value="global")
+        self.assertEqual(parser.read_configuration_variable("missing", default_value="local"), "local")
+        self.assertIs(parser.read_configuration_variable("missing", default_value=False), False)
+
+    def test_parser_cli_args_win_over_envvars(self):
+        with mock.patch.dict(os.environ, {"TEST_PRIORITY_KEY": "from_envvar"}):
+            with mock.patch("sys.argv", ["parse_it_mock_script.py", "--test_priority_key", "from_cli"]):
+                parser = ParseIt(config_location=test_files_location)
+                self.assertEqual(parser.read_configuration_variable("test_priority_key"), "from_cli")
+            self.assertEqual(parser.read_configuration_variable("test_priority_key"), "from_envvar")
+
+    def test_type_estimate_nested_strings(self):
+        reply = estimate_type({"bool": "true", "none": "null", "string": "text", "dict": {"int": "7"}})
+        self.assertDictEqual(reply, {"bool": True, "none": None, "string": "text", "dict": {"int": 7}})
