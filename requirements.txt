@@ -3,12 +3,12 @@ chardet==7.8.0
 charset-normalizer==3.5.3
 configobj==5.0.9
 coverage==7.16.2; python_version < "3.11"
-coverage==7.18.0; python_version >= "3.11"
+coverage==7.18.1; python_version >= "3.11"
 dpath==2.2.0
 idna==3.22
 ply==3.11
 pyhcl==0.4.5
-python-dotenv==1.2.4
+python-dotenv==1.2.5
 PyYAML==6.0.5
 requests==2.34.2
 six==1.17.0
